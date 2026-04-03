@@ -33,7 +33,7 @@ class JetReconstructionValidation(JetReconstructionNetwork):
         }
 
     def compute_metrics(self, jet_predictions, particle_scores, stacked_targets, stacked_masks):
-        event_permutation_group = self.event_permutation_tensor.cpu().numpy()
+        event_permutation_group = self._event_permutation_numpy
         num_permutations = len(event_permutation_group)
         num_targets, batch_size = stacked_masks.shape
         particle_predictions = particle_scores >= 0.5
@@ -142,13 +142,13 @@ class JetReconstructionValidation(JetReconstructionNetwork):
             total_loss.append(detection_loss)
 
         if self.options.kl_loss_scale > 0:
-            total_loss += self.get_kl_loss(outputs.assignments, masks, weights)
+            total_loss += self.get_kl_loss(outputs.assignments, masks, weights, prefix="validation_loss")
 
         if self.options.regression_loss_scale > 0:
-            total_loss += self.get_regression_loss(outputs.regressions, batch.regression_targets)
+            total_loss += self.get_regression_loss(outputs.regressions, batch.regression_targets, prefix="validation_loss")
 
         if self.options.classification_loss_scale > 0:
-            total_loss += self.get_classification_loss(outputs.classifications, batch.classification_targets, batch.event_weights)
+            total_loss += self.get_classification_loss(outputs.classifications, batch.classification_targets, batch.event_weights, prefix="validation_loss")
 
         total_loss = torch.cat([loss.view(-1) for loss in total_loss])
 
@@ -159,7 +159,7 @@ class JetReconstructionValidation(JetReconstructionNetwork):
     def validation_step(self, batch, batch_idx) -> Dict[str, np.float32]:
         # Run the base prediction step
         sources, num_jets, targets, regression_targets, classification_targets, event_weights = batch
-        (jet_predictions, particle_scores, regressions, classifications), outputs = self.predict(sources)
+        (jet_predictions, particle_scores, regressions, classifications), outputs = self.predict(sources, return_outputs=True)
 
         batch_size = num_jets.shape[0]
         num_targets = len(targets)

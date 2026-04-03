@@ -56,6 +56,7 @@ class JetReconstructionBase(pl.LightningModule):
         # Helper arrays for permutation groups. Used for the partial-event loss functions.
         event_permutation_group = np.array(self.event_info.event_permutation_group)
         self.event_permutation_tensor = torch.nn.Parameter(torch.from_numpy(event_permutation_group), False)
+        self._event_permutation_numpy = event_permutation_group
 
         # Helper variables for keeping track of the number of batches in each epoch.
         # Used for learning rate scheduling and other things.
@@ -74,10 +75,12 @@ class JetReconstructionBase(pl.LightningModule):
 
     @property
     def dataloader_options(self):
+        num_workers = self.options.num_dataloader_workers
         return {
             "batch_size": self.options.batch_size,
             "pin_memory": self.options.num_gpu > 0,
-            "num_workers": self.options.num_dataloader_workers,
+            "num_workers": num_workers,
+            "persistent_workers": num_workers > 0,
         }
 
     @property

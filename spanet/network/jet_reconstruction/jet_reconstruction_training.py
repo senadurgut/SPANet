@@ -1,5 +1,4 @@
 from typing import Tuple, Dict, List
-import inspect
 
 import numpy as np
 import torch
@@ -45,9 +44,8 @@ class JetReconstructionTraining(JetReconstructionNetwork):
     def compute_symmetric_losses(self, assignments: List[Tensor], detections: List[Tensor], targets):
         symmetric_losses = []
 
-        # TODO think of a way to avoid this memory transfer but keep permutation indices synced with checkpoint
         # Compute a separate loss term for every possible target permutation.
-        for permutation in self.event_permutation_tensor.cpu().numpy():
+        for permutation in self._event_permutation_numpy:
 
             # Find the assignment loss for each particle in this permutation.
             current_permutation_loss = tuple(
@@ -125,7 +123,8 @@ class JetReconstructionTraining(JetReconstructionNetwork):
             self,
             assignments: List[Tensor],
             masks: Tensor,
-            weights: Tensor
+            weights: Tensor,
+            prefix: str = "loss"
     ) -> List[Tensor]:
         if len(self.event_info.event_transpositions) == 0:
             return []
@@ -135,13 +134,7 @@ class JetReconstructionTraining(JetReconstructionNetwork):
         kl_loss = (weights * kl_loss).sum() / masks.sum()
 
         with torch.no_grad():
-            caller_function = inspect.currentframe().f_back.f_code.co_name
-            if caller_function == "training_step":
-                self.log("loss/symmetric_loss", kl_loss, sync_dist=True)
-            elif caller_function == "compute_validation_losses":
-                self.log("validation_loss/symmetric_loss", kl_loss, sync_dist=True)
-            else:
-                raise ValueError(f"Unknown caller function: {caller_function}")
+            self.log(f"{prefix}/symmetric_loss", kl_loss, sync_dist=True)
             if torch.isnan(kl_loss):
                 raise ValueError("Symmetric KL Loss has diverged.")
 
@@ -150,7 +143,8 @@ class JetReconstructionTraining(JetReconstructionNetwork):
     def get_regression_loss(
             self,
             predictions: Dict[str, Tensor],
-            targets:  Dict[str, Tensor]
+            targets:  Dict[str, Tensor],
+            prefix: str = "loss"
     ) -> List[Tensor]:
         regression_terms = []
 
@@ -173,13 +167,7 @@ class JetReconstructionTraining(JetReconstructionNetwork):
             current_loss = torch.mean(current_loss)
 
             with torch.no_grad():
-                caller_function = inspect.currentframe().f_back.f_code.co_name
-                if caller_function == "training_step":
-                    self.log(f"loss/regression/{key}", current_loss, sync_dist=True)
-                elif caller_function == "compute_validation_losses":
-                    self.log(f"validation_loss/regression/{key}", current_loss, sync_dist=True)
-                else:
-                    raise ValueError(f"Unknown caller function: {caller_function}")
+                self.log(f"{prefix}/regression/{key}", current_loss, sync_dist=True)
 
             regression_terms.append(self.options.regression_loss_scale * current_loss)
 
@@ -190,6 +178,7 @@ class JetReconstructionTraining(JetReconstructionNetwork):
             predictions: Dict[str, Tensor],
             targets: Dict[str, Tensor],
             event_weights: Tensor = None,
+            prefix: str = "loss"
     ) -> List[Tensor]:
         classification_terms = []
 
@@ -220,13 +209,7 @@ class JetReconstructionTraining(JetReconstructionNetwork):
             classification_terms.append(self.options.classification_loss_scale * current_loss)
 
             with torch.no_grad():
-                caller_function = inspect.currentframe().f_back.f_code.co_name
-                if caller_function == "training_step":
-                    self.log(f"loss/classification/{key}", current_loss, sync_dist=True)
-                elif caller_function == "compute_validation_losses":
-                    self.log(f"validation_loss/classification/{key}", current_loss, sync_dist=True)
-                else:
-                    raise ValueError(f"Unknown caller function: {caller_function}")
+                self.log(f"{prefix}/classification/{key}", current_loss, sync_dist=True)
 
         return classification_terms
 

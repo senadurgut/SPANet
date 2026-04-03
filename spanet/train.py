@@ -37,6 +37,7 @@ def main(
         name: str,
 
         torch_script: bool,
+        compile: bool,
         fp16: bool,
         verbose: bool,
         full_events: bool,
@@ -129,6 +130,11 @@ def main(
                 if pname in state_dict:
                     parameter.requires_grad_(False)
 
+    if compile:
+        if master:
+            print("Compiling model with torch.compile...")
+        model = torch.compile(model)
+
     # Construct the logger for this training run. Logs will be saved in {logdir}/{name}/version_i
     log_dir = getcwd() if log_dir is None else log_dir
     logger = (
@@ -148,7 +154,6 @@ def main(
             save_last=True
         ),
         LearningRateMonitor(),
-        DeviceStatsMonitor(),
         RichProgressBar() if _RICH_AVAILABLE else TQDMProgressBar(),
         RichModelSummary(max_depth=1) if _RICH_AVAILABLE else ModelSummary(max_depth=1)
     ]
@@ -251,6 +256,9 @@ if __name__ == '__main__':
 
     parser.add_argument("-ts", "--torch_script", action='store_true',
                         help="Compile the neural network using torchscript.")
+
+    parser.add_argument("-c", "--compile", action='store_true',
+                        help="Use torch.compile for kernel fusion and graph optimization.")
 
     parser.add_argument("--profile", action='store_true',
                         help="Profile network for a single training epoch.")
