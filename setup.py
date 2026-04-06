@@ -26,9 +26,7 @@ setup(
         'pyyaml',
         'opt_einsum',
         'scikit-learn',
-        'rich',
-        're',
-        'os'
+        'rich'
     ],
     classifiers=[
         'Development Status :: 5 - Production/Stable',
