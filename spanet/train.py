@@ -3,6 +3,7 @@ from typing import Optional
 from os import getcwd, makedirs, environ
 import shutil
 import json
+import time
 
 import torch
 import pytorch_lightning as pl
@@ -22,6 +23,18 @@ from pytorch_lightning.callbacks import (
 )
 
 from spanet import JetReconstructionModel, Options
+
+
+class EpochTimer(pl.Callback):
+    def on_train_epoch_start(self, trainer, pl_module):
+        self._epoch_start = time.time()
+
+    def on_train_epoch_end(self, trainer, pl_module):
+        elapsed = time.time() - self._epoch_start
+        minutes, seconds = divmod(elapsed, 60)
+        hours, minutes = divmod(minutes, 60)
+        print(f"Epoch {trainer.current_epoch} completed in {int(hours):02d}:{int(minutes):02d}:{seconds:05.2f}")
+        pl_module.log("time/epoch_seconds", elapsed, sync_dist=True)
 
 
 def main(
@@ -154,6 +167,7 @@ def main(
             save_last=True
         ),
         LearningRateMonitor(),
+        EpochTimer(),
         RichProgressBar() if _RICH_AVAILABLE else TQDMProgressBar(),
         RichModelSummary(max_depth=1) if _RICH_AVAILABLE else ModelSummary(max_depth=1)
     ]
